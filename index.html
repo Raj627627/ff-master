@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FF MASTER - PLAY</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        :root { --gold: #f39c12; --bg: #000; --card: #1a1a1a; }
+        body { background: var(--bg); color: white; font-family: sans-serif; margin: 0; padding: 10px; }
+        .card { background: var(--card); padding: 15px; border-radius: 12px; margin-bottom: 10px; border: 1px solid #333; }
+        .btn { background: var(--gold); color: #000; border: none; padding: 12px; width: 100%; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 5px; }
+        input, select { width: 100%; padding: 12px; margin: 8px 0; background: #222; color: white; border: 1px solid #444; border-radius: 8px; box-sizing: border-box; }
+        .chart-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; text-align: center; }
+        .chart-item { background: #333; padding: 5px; border-radius: 5px; font-size: 11px; }
+        .hidden { display: none; }
+        .bazar-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #333; }
+    </style>
+</head>
+<body>
+    <div id="auth-ui" class="card">
+        <h2 style="text-align:center; color:var(--gold)">FF MASTER LOGIN</h2>
+        <input id="u-phone" type="number" placeholder="Phone Number">
+        <input id="u-pass" type="password" placeholder="Password (6+ Digits)">
+        <button class="btn" onclick="handleAuth()">LOGIN / REGISTER</button>
+    </div>
+
+    <div id="main-ui" class="hidden">
+        <div class="card" style="text-align:center;">
+            <h3 style="margin:0; color:var(--gold)">Wallet: ₹ <span id="bal-txt">0</span></h3>
+        </div>
+
+        <div class="card">
+            <h4 style="margin:0 0 10px 0;">Kolkata FF Result Today</h4>
+            <div class="chart-grid" id="chart-box">
+                <div class="chart-item">B1<br><b id="r1">-</b></div><div class="chart-item">B2<br><b id="r2">-</b></div>
+                <div class="chart-item">B3<br><b id="r3">-</b></div><div class="chart-item">B4<br><b id="r4">-</b></div>
+                <div class="chart-item">B5<br><b id="r5">-</b></div><div class="chart-item">B6<br><b id="r6">-</b></div>
+                <div class="chart-item">B7<br><b id="r7">-</b></div><div class="chart-item">B8<br><b id="r8">-</b></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="bazar-row"><span>KOLKATA FF</span> <button class="btn" style="width:80px;" onclick="openGame('KOLKATA FF')">PLAY</button></div>
+            <div class="bazar-row"><span>KALYAN</span> <button class="btn" style="width:80px;" onclick="openGame('KALYAN')">PLAY</button></div>
+            <div class="bazar-row"><span>MAIN BAZAR</span> <button class="btn" style="width:80px;" onclick="openGame('MAIN BAZAR')">PLAY</button></div>
+        </div>
+
+        <div id="play-ui" class="card hidden">
+            <h3 id="game-title" style="color:var(--gold)">Game</h3>
+            <div id="bazi-select-area"></div>
+            <select id="g-type"><option>Single (9x)</option><option>Jodi (80x)</option><option>Patti (110x)</option></select>
+            <input id="g-num" type="number" placeholder="Enter Number">
+            <input id="g-amt" type="number" placeholder="Points (Min 10)">
+            <button class="btn" onclick="placeBet()">SUBMIT BET</button>
+            <button class="btn" style="background:#444; color:#fff" onclick="document.getElementById('play-ui').classList.add('hidden')">CLOSE</button>
+        </div>
+
+        <button class="btn" style="background:#25D366; color:white;" onclick="contactSupport()">RECHARGE VIA WHATSAPP</button>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+          apiKey: "AIzaSyDIZTXtiGsBBuHbbE2uNfdj6dYf4ZSghRo",
+          authDomain: "ff-master-app.firebaseapp.com",
+          projectId: "ff-master-app",
+          storageBucket: "ff-master-app.firebasestorage.app",
+          messagingSenderId: "951026460887",
+          appId: "1:951026460887:web:77c676fefe8f381117e892"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth(); const db = firebase.firestore();
+        let selectedBazar = "";
+
+        async function handleAuth() {
+            const p = document.getElementById('u-phone').value;
+            const pw = document.getElementById('u-pass').value;
+            if(p.length < 10) return alert("Invalid Phone");
+            const email = p + "@ff.com";
+            try {
+                let res = await auth.signInWithEmailAndPassword(email, pw).catch(() => auth.createUserWithEmailAndPassword(email, pw));
+                document.getElementById('auth-ui').classList.add('hidden');
+                document.getElementById('main-ui').classList.remove('hidden');
+                db.collection("users").doc(res.user.uid).onSnapshot(d => {
+                    if(!d.exists) db.collection("users").doc(res.user.uid).set({phone: p, wallet: 0});
+                    document.getElementById('bal-txt').innerText = d.data()?.wallet || 0;
+                });
+                loadChart();
+            } catch(e) { alert("Use 6 digit password"); }
+        }
+
+        function openGame(name) {
+            selectedBazar = name;
+            document.getElementById('play-ui').classList.remove('hidden');
+            document.getElementById('game-title').innerText = name;
+            let baziHtml = name === 'KOLKATA FF' ? '<select id="g-bazi"><option>Bazi 1</option><option>Bazi 2</option><option>Bazi 3</option><option>Bazi 4</option><option>Bazi 5</option><option>Bazi 6</option><option>Bazi 7</option><option>Bazi 8</option></select>' : '';
+            document.getElementById('bazi-select-area').innerHTML = baziHtml;
+        }
+
+        async function placeBet() {
+            const amt = parseInt(document.getElementById('g-amt').value);
+            const num = document.getElementById('g-num').value;
+            const type = document.getElementById('g-type').value;
+            const bazi = document.getElementById('g-bazi')?.value || "Open";
+            const uRef = db.collection("users").doc(auth.currentUser.uid);
+            const user = (await uRef.get()).data();
+            if(user.wallet >= amt && amt >= 10) {
+                await uRef.update({ wallet: user.wallet - amt });
+                await db.collection("bets").add({ uid: auth.currentUser.uid, phone: user.phone, bazar: selectedBazar, bazi, num, amt, type, status: "PENDING", time: Date.now() });
+                alert("Bet Successful!");
+                document.getElementById('play-ui').classList.add('hidden');
+            } else { alert("Low Balance!"); }
+        }
+
+        function loadChart() {
+            db.collection("results").doc("kolkata_ff").onSnapshot(d => {
+                if(d.exists) { for(let i=1;i<=8;i++) document.getElementById('r'+i).innerText = d.data()['bazi'+i] || '-'; }
+            });
+        }
+
+        function contactSupport() {
+            window.open(`https://wa.me/910000000000?text=I_want_to_recharge`, "_blank");
+        }
+    </script>
+</body>
+</html>

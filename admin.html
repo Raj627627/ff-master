@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BOSS ADMIN</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        body { font-family: sans-serif; background: #eee; padding: 15px; }
+        .card { background: white; padding: 15px; border-radius: 10px; margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .btn { width: 100%; padding: 12px; background: #d35400; color: white; border: none; border-radius: 5px; font-weight: bold; margin-top: 10px; }
+        input, select { width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ccc; box-sizing: border-box; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div id="lock" class="card">
+        <h2 style="text-align:center">ADMIN PIN</h2>
+        <input type="password" id="pin" placeholder="1234">
+        <button class="btn" onclick="login()">UNLOCK</button>
+    </div>
+
+    <div id="panel" class="hidden">
+        <div class="card">
+            <h3>Declare Result</h3>
+            <select id="res-bazar"><option>KOLKATA FF</option><option>KALYAN</option><option>MAIN BAZAR</option></select>
+            <select id="res-bazi"><option>Bazi 1</option><option>Bazi 2</option><option>Bazi 3</option><option>Bazi 4</option><option>Bazi 5</option><option>Bazi 6</option><option>Bazi 7</option><option>Bazi 8</option><option>Open</option></select>
+            <input type="number" id="res-num" placeholder="Win Number">
+            <button class="btn" onclick="settle()">DECLARE & PAY</button>
+        </div>
+
+        <div class="card">
+            <h3>Add Money to User</h3>
+            <input id="u-phone" type="number" placeholder="User Phone">
+            <input id="u-amt" type="number" placeholder="Amount">
+            <button class="btn" style="background:green" onclick="addPoints()">ADD CASH</button>
+        </div>
+
+        <button class="btn" style="background:#444" onclick="resetChart()">RESET DAILY CHART</button>
+    </div>
+
+    <script>
+        const SECRET_PIN = "1234"; 
+        const firebaseConfig = {
+          apiKey: "AIzaSyDIZTXtiGsBBuHbbE2uNfdj6dYf4ZSghRo",
+          authDomain: "ff-master-app.firebaseapp.com",
+          projectId: "ff-master-app",
+          storageBucket: "ff-master-app.firebasestorage.app",
+          messagingSenderId: "951026460887",
+          appId: "1:951026460887:web:77c676fefe8f381117e892"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        function login() { if(document.getElementById('pin').value === SECRET_PIN) { document.getElementById('lock').classList.add('hidden'); document.getElementById('panel').classList.remove('hidden'); } }
+
+        async function settle() {
+            const bzr = document.getElementById('res-bazar').value;
+            const bzi = document.getElementById('res-bazi').value;
+            const win = document.getElementById('res-num').value;
+            if(!win) return alert("Enter number");
+
+            if(bzr === "KOLKATA FF") {
+                const baziKey = bzi.toLowerCase().replace(" ", "");
+                await db.collection("results").doc("kolkata_ff").set({ [baziKey]: win }, { merge: true });
+            }
+
+            const snap = await db.collection("bets").where("bazar", "==", bzr).where("bazi", "==", bzi).where("status", "==", "PENDING").get();
+            snap.forEach(async d => {
+                const b = d.data();
+                let m = b.type.includes("Jodi") ? 80 : (b.type.includes("Patti") ? 110 : 9);
+                if(b.num === win) {
+                    await db.collection("users").doc(b.uid).update({ wallet: firebase.firestore.FieldValue.increment(b.amt * m) });
+                    await db.collection("bets").doc(d.id).update({ status: "WIN" });
+                } else { await db.collection("bets").doc(d.id).update({ status: "LOSS" }); }
+            });
+            alert("Results Processed!");
+        }
+
+        async function addPoints() {
+            const p = document.getElementById('u-phone').value;
+            const a = parseInt(document.getElementById('u-amt').value);
+            const snap = await db.collection("users").where("phone", "==", p).get();
+            if(!snap.empty) { await db.collection("users").doc(snap.docs[0].id).update({ wallet: firebase.firestore.FieldValue.increment(a) }); alert("Added!"); }
+            else { alert("User not found!"); }
+        }
+
+        async function resetChart() { 
+            await db.collection("results").doc("kolkata_ff").delete(); 
+            alert("Chart Cleared!"); 
+        }
+    </script>
+</body>
+</html>
